@@ -646,6 +646,7 @@ h1, h2, h3, p {
 .tx-amount.daily { color: var(--ink); }
 .tx-amount.wish { color: #c0266e; }
 .tx-amount.necessary { color: var(--slate); }
+.tx-amount.transfer { color: var(--muted); font-weight: 600; }
 
 .tag {
   display: inline-flex;
@@ -665,6 +666,11 @@ h1, h2, h3, p {
 }
 
 .tag.necessary {
+  background: var(--slate-soft);
+  color: var(--slate);
+}
+
+.tag.transfer {
   background: var(--slate-soft);
   color: var(--slate);
 }
@@ -1530,7 +1536,7 @@ dialog.welcome-sheet {
 
 .bucket-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 4px;
   margin: 4px 0 14px;
   padding: 4px;
@@ -1568,6 +1574,7 @@ dialog.welcome-sheet {
 .bucket-tab[data-bucket="daily"].active { color: var(--blue-deep); }
 .bucket-tab[data-bucket="wish"].active { color: #c0266e; }
 .bucket-tab[data-bucket="necessary"].active { color: var(--slate); }
+.bucket-tab[data-bucket="transfer"].active { color: #475569; }
 
 .field {
   margin-bottom: 14px;
@@ -1629,6 +1636,12 @@ dialog.welcome-sheet {
 }
 
 .chip.necessary.active {
+  border-color: #cbd5e1;
+  background: var(--slate-soft);
+  color: #475569;
+}
+
+.chip.transfer.active {
   border-color: #cbd5e1;
   background: var(--slate-soft);
   color: #475569;
@@ -2050,11 +2063,88 @@ input[type="date"]:focus {
   color: #b45309;
 }
 
+.status-badge.transfer {
+  background: var(--slate-soft);
+  color: #475569;
+}
+
+.import-row.transfer-row {
+  background: #fbfcfe;
+}
+
 .import-reason {
   margin-top: 5px;
   color: var(--muted);
   font-size: 10.5px;
   line-height: 1.45;
+}
+
+.import-bulk {
+  margin: 10px 0 4px;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #f8fbff;
+}
+
+.import-bulk-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 7px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.import-bulk-title span:last-child {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.import-bulk-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.import-bulk-row input {
+  width: 56px;
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  font-size: 13px;
+  text-align: right;
+}
+
+.import-bulk-row select {
+  flex: 1;
+  min-width: 130px;
+  max-width: 180px;
+  padding: 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.import-bulk-row .btn {
+  min-height: 34px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  font-size: 12.5px;
+}
+
+.import-bulk .tiny {
+  margin: 6px 0 0;
+  font-size: 11px;
 }
 
 .import-actions {
@@ -2169,6 +2259,207 @@ input[type="date"]:focus {
   background: #fdeeee;
   color: #b63a42;
   box-shadow: none;
+}
+
+/* ---------- 金库 ---------- */
+.vault-inline {
+  color: #2f6f67;
+}
+
+.vault-card {
+  background:
+    radial-gradient(260px 150px at 100% 0%, rgba(153, 246, 228, 0.32) 0%, rgba(153, 246, 228, 0) 72%),
+    linear-gradient(160deg, #ffffff 0%, #f6fffc 100%);
+}
+
+.vault-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.vault-amount {
+  margin: 0;
+  font-size: 29px;
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  color: #17685f;
+  font-variant-numeric: tabular-nums;
+}
+
+.vault-amount.negative {
+  color: var(--danger);
+}
+
+.vault-btn {
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  font-size: 13.5px;
+}
+
+.vault-history {
+  margin-top: 12px;
+  padding-top: 4px;
+  border-top: 1px solid #e8f5f1;
+}
+
+.vault-event {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+}
+
+.vault-event + .vault-event {
+  border-top: 1px dashed #edf5f3;
+}
+
+.vault-event-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.vault-event-title {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-event-date {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.vault-event-amount {
+  flex: 0 0 auto;
+  font-size: 13.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.vault-event-amount.in {
+  color: #0f766e;
+}
+
+.vault-event-amount.out {
+  color: var(--slate);
+}
+
+.vault-warning {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #fff7ed;
+  color: #b45309;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.vault-dialog-balance {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin: 4px 0 14px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: #f2fbf8;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.vault-dialog-balance strong {
+  color: #17685f;
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 购物平台 ---------- */
+.platform-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.platform-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 0;
+}
+
+.platform-row + .platform-row {
+  border-top: 1px dashed #eef2f8;
+}
+
+.platform-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border-radius: 11px;
+  font-size: 16px;
+}
+
+.platform-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.platform-count {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.platform-amount {
+  flex: 0 0 auto;
+  font-size: 13.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- 导入快捷勾选 ---------- */
+.import-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 8px;
+}
+
+.quick-select-btn {
+  min-height: 32px;
+  padding: 6px 11px;
+  border: 1px solid #c7dcff;
+  border-radius: 999px;
+  background: #f5f9ff;
+  color: var(--blue-deep);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.quick-select-btn:active {
+  background: #eaf3ff;
 }
 
 /* ---------- 小屏适配 ---------- */

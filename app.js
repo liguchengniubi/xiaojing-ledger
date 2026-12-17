@@ -29,7 +29,7 @@
     cash: '现金付款时选这个。',
     other: '不好归类的支付方式，选这个。'
   };
-  const FALLBACK_CATEGORY = { daily: 'food', wish: 'fun', necessary: 'otherNecessary' };
+  const FALLBACK_CATEGORY = { daily: 'food', wish: 'fun', necessary: 'otherNecessary', transfer: 'transfer' };
   const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
   let data = null;
@@ -105,6 +105,29 @@
     return C.monthKeyOf(C.localDateStr());
   }
 
+  function setBudgetHistory(month, cents) {
+    const history = Array.isArray(data.settings.budgetHistory) ? data.settings.budgetHistory.slice() : [];
+    const next = history.filter(function (item) { return item && item.month !== month; });
+    next.push({ month: month, cents: Math.max(0, Math.round(cents || 0)) });
+    next.sort(function (a, b) { return a.month < b.month ? -1 : 1; });
+    data.settings.budgetHistory = next.slice(-240);
+  }
+
+  function ensureVaultState() {
+    if (data.settings.monthlyFreeBudgetCents == null) return false;
+    let changed = false;
+    const current = currentMonthKey();
+    if (!C.isValidMonthKey(data.settings.vaultStartMonth)) {
+      data.settings.vaultStartMonth = current;
+      changed = true;
+    }
+    if (!Array.isArray(data.settings.budgetHistory) || !data.settings.budgetHistory.length) {
+      setBudgetHistory(current, data.settings.monthlyFreeBudgetCents);
+      changed = true;
+    }
+    return changed;
+  }
+
   function greetWord() {
     const h = new Date().getHours();
     if (h < 5) return '夜深了';
@@ -174,10 +197,11 @@
     meta.push(ch.name);
     if (tx.time) meta.push(tx.time);
     const large = bucket === 'necessary' && tx.amountCents >= C.LARGE_THRESHOLD_CENTS;
+    const tag = bucket === 'transfer' ? '<span class="tag transfer">不计</span>' : (large ? '<span class="tag large">大额</span>' : '');
     return '<button type="button" class="tx-row" data-action="edit-tx" data-id="' + esc(tx.id) + '">' +
       '<span class="tx-emoji" style="background:' + cat.color + '1f">' + cat.emoji + '</span>' +
       '<span class="tx-main"><span class="tx-title">' + esc(title) + '</span>' +
-      '<span class="tx-meta"><span class="tx-meta-text">' + esc(meta.join(' · ')) + '</span>' + (large ? '<span class="tag large">大额</span>' : '') + '</span></span>' +
+      '<span class="tx-meta"><span class="tx-meta-text">' + esc(meta.join(' · ')) + '</span>' + tag + '</span></span>' +
       '<span class="tx-amount ' + bucket + '">' + C.formatMoney(tx.amountCents) + '</span>' +
       '</button>';
   }
@@ -220,7 +244,10 @@
     const month = C.monthKeyOf(today);
     const s = C.summarize(data.transactions, month, data.settings, today);
     const habit = C.computeHabit(data.transactions, today);
-    const todayTx = C.sortTransactions(data.transactions.filter(function (tx) { return tx.date === today; }));
+    const vault = C.vaultSummary(data, today);
+    const todayTx = C.sortTransactions(data.transactions.filter(function (tx) {
+      return tx.date === today && C.bucketOf(tx) !== 'transfer';
+    }));
     const todayFree = todayTx.reduce(function (sum, tx) { return sum + (C.bucketOf(tx) === 'necessary' ? 0 : tx.amountCents); }, 0);
     const todayNec = todayTx.reduce(function (sum, tx) { return sum + (C.bucketOf(tx) === 'necessary' ? tx.amountCents : 0); }, 0);
     const hasBudget = s.budgetCents != null;
@@ -267,6 +294,9 @@
           '<span><i class="dot wish"></i>心愿 ' + C.formatMoney(s.wishCents) + '</span>' +
           '<span><i class="dot necessary"></i>必要 ' + C.formatMoney(s.necessaryCents) + '（单列）</span>' +
         '</div>' +
+        (vault.balanceCents !== 0
+          ? '<p class="tiny vault-inline">🐳 金库 ' + C.formatMoney(vault.balanceCents) + (vault.balanceCents > 0 ? ' · 在「我的」里可取用' : '（补记账单后会回到真实值）') + '</p>'
+          : '') +
       '</section>' +
 
       '<section class="card checkin-card">' +
@@ -313,7 +343,26 @@
     const today = C.localDateStr();
     const s = C.summarize(data.transactions, state.month, data.settings, today);
     const habit = C.computeHabit(data.transactions, today);
+    const vault = C.vaultSummary(data, today);
     const hasBudget = s.budgetCents != null;
+    let vaultNote = '';
+    if (s.isCurrentMonth) {
+      const leftover = s.budgetCents != null ? Math.max(0, s.budgetCents - s.freeCents) : 0;
+      if (s.overCents > 0 && vault.balanceCents > 0) {
+        vaultNote = '<p class="tiny vault-inline">本月超出了 ' + C.formatMoney(s.overCents) + '；金库里还有 ' + C.formatMoney(vault.balanceCents) + '，可以在「我的」里手动取用。</p>';
+      } else if (leftover > 0) {
+        vaultNote = '<p class="tiny vault-inline">按现在看，本月能结余 ' + C.formatMoney(leftover) + '；下个月会自动存进金库。</p>';
+      } else if (vault.balanceCents !== 0) {
+        vaultNote = '<p class="tiny vault-inline">🐳 金库余额 ' + C.formatMoney(vault.balanceCents) + '</p>';
+      }
+    } else {
+      const monthVault = vault.months.find(function (m) { return m.month === state.month; });
+      if (monthVault) {
+        vaultNote = '<p class="tiny vault-inline">这个月的结余 ' + C.formatMoney(monthVault.leftoverCents) + ' 已自动存进金库。</p>';
+      } else if (vault.balanceCents !== 0) {
+        vaultNote = '<p class="tiny vault-inline">🐳 金库余额 ' + C.formatMoney(vault.balanceCents) + '</p>';
+      }
+    }
 
     let html = '' +
       '<div class="page-head"><div><p class="eyebrow">月度汇总</p><h1>钱花得明明白白</h1></div></div>' +
@@ -332,12 +381,17 @@
         '</div>' +
         '<div class="total-line"><span>本月总支出</span><span>' + C.formatMoney(s.totalCents) + '</span></div>' +
         '<p class="tiny">必要开支（房租、学费、看病、给家里）单列，不参与上面的自在额度。</p>' +
+        (s.transferCount > 0 ? '<p class="tiny">另有内部转账 ' + s.transferCount + ' 笔，共 ' + C.formatMoney(s.transferCents) + '，不计入支出。</p>' : '') +
+        vaultNote +
       '</section>';
 
     if (s.count === 0) {
+      const onlyTransfer = s.transferCount > 0;
       html += emptyHTML(
-        s.isCurrentMonth ? '这个月还没有记录' : '这个月没有记录',
-        s.isCurrentMonth ? '记下第一笔，月底就能看到钱花在哪了。' : '换个月份看看，或者继续记这个月。'
+        onlyTransfer ? '这个月只有内部转账' : (s.isCurrentMonth ? '这个月还没有记录' : '这个月没有记录'),
+        onlyTransfer
+          ? '饭卡、钱包充值等内部转账不计入支出，所以本月支出是 ¥0。'
+          : (s.isCurrentMonth ? '记下第一笔，月底就能看到钱花在哪了。' : '换个月份看看，或者继续记这个月。')
       );
       if (s.isCurrentMonth) html += '<button type="button" class="btn primary block" data-action="add">记下第一笔</button>';
       return html;
@@ -365,6 +419,22 @@
         (s.necessaryList.length > topNecessary.length
           ? '<button type="button" class="link-btn" data-action="open-necessary" style="margin-top:6px">看全部 ' + s.necessaryList.length + ' 笔必要开支 →</button>'
           : '') +
+        '</section>';
+    }
+
+    if (s.platformRows.length) {
+      const platformRows = s.platformRows.map(function (p) {
+        return '<div class="platform-row">' +
+          '<span class="platform-icon" style="background:' + p.color + '1f">' + p.emoji + '</span>' +
+          '<span class="platform-name">' + esc(p.name) + '</span>' +
+          '<span class="platform-count">' + p.count + ' 笔</span>' +
+          '<span class="platform-amount">' + C.formatMoney(p.cents) + '</span>' +
+          '</div>';
+      }).join('');
+      html += '<section class="card platform-card">' +
+        '<div class="card-heading"><div><p class="card-kicker">购物平台</p><h2>在哪些平台买得多</h2></div><span class="tiny">从商户名识别</span></div>' +
+        '<div class="platform-list">' + platformRows + '</div>' +
+        '<p class="tiny">平台只是标签，不是分类；拼多多、抖音、京东的订单不用单独导入，也不用截图。</p>' +
         '</section>';
     }
 
@@ -439,7 +509,7 @@
   function renderTransactions() {
     const today = C.localDateStr();
     const s = C.summarize(data.transactions, state.month, data.settings, today);
-    const validFilters = ['all', 'daily', 'wish', 'necessary'];
+    const validFilters = ['all', 'daily', 'wish', 'necessary', 'transfer'];
     if (validFilters.indexOf(state.txFilter) === -1) state.txFilter = 'all';
     const list = C.filterTransactions(data.transactions, { month: state.month, bucket: state.txFilter });
     const filterDefs = [
@@ -448,18 +518,22 @@
       { id: 'wish', name: '心愿', count: s.transactions.filter(function (t) { return C.bucketOf(t) === 'wish'; }).length },
       { id: 'necessary', name: '必要', count: s.transactions.filter(function (t) { return C.bucketOf(t) === 'necessary'; }).length }
     ];
+    if (s.transferCount > 0 || state.txFilter === 'transfer') {
+      filterDefs.push({ id: 'transfer', name: '不计', count: s.transferCount });
+    }
     const filters = filterDefs.map(function (f) {
       return '<button type="button" class="filter-chip' + (state.txFilter === f.id ? ' active' : '') + '" data-action="filter-tx" data-bucket="' + f.id + '">' + f.name + ' ' + f.count + '</button>';
     }).join('');
 
     let html = '<div class="page-head"><div><p class="eyebrow">每一笔都算数</p><h1>明细</h1></div></div>' + monthSwitchHTML();
     html += '<div class="filter-row" aria-label="筛选类型">' + filters + '</div>';
-    html += '<div class="list-summary"><span>本月 ' + s.count + ' 笔</span><span>自在 ' + C.formatMoney(s.freeCents) + '</span><span>必要 ' + C.formatMoney(s.necessaryCents) + '</span></div>';
+    html += '<div class="list-summary"><span>本月 ' + s.count + ' 笔支出</span><span>自在 ' + C.formatMoney(s.freeCents) + '</span><span>必要 ' + C.formatMoney(s.necessaryCents) + '</span>' +
+      (s.transferCount > 0 ? '<span>内部转账 ' + s.transferCount + ' 笔（不计）</span>' : '') + '</div>';
 
     if (!list.length) {
       html += emptyHTML(
-        state.txFilter === 'all' ? '这个月还没有记录' : '还没有「' + bucketLabel(state.txFilter) + '」记录',
-        state.txFilter === 'all' ? '换个月份看看，或者记下第一笔。' : '换个筛选看看，或者记一笔。'
+        state.txFilter === 'all' ? (s.transferCount > 0 ? '这个月还没有支出记录' : '这个月还没有记录') : '还没有「' + bucketLabel(state.txFilter) + '」记录',
+        state.txFilter === 'all' ? (s.transferCount > 0 ? '点上面的「不计」可以看到内部转账，它们不计入支出。' : '换个月份看看，或者记下第一笔。') : '换个筛选看看，或者记一笔。'
       );
       return html;
     }
@@ -476,8 +550,13 @@
     for (const group of groups) {
       const day = s.days[Number(group.date.slice(8, 10)) - 1] || { freeCents: 0, necessaryCents: 0 };
       const dayParts = [];
-      if (day.freeCents > 0) dayParts.push('自在 ' + C.formatMoney(day.freeCents));
-      if (day.necessaryCents > 0) dayParts.push('必要 ' + C.formatMoney(day.necessaryCents));
+      if (state.txFilter === 'transfer') {
+        const transferCents = group.items.reduce(function (sum, tx) { return sum + tx.amountCents; }, 0);
+        dayParts.push('内部转账 ' + C.formatMoney(transferCents) + '（不计）');
+      } else {
+        if (day.freeCents > 0) dayParts.push('自在 ' + C.formatMoney(day.freeCents));
+        if (day.necessaryCents > 0) dayParts.push('必要 ' + C.formatMoney(day.necessaryCents));
+      }
       html += '<div class="date-group">' +
         '<div class="date-head"><span>' + C.formatDateCN(group.date) + ' · ' + C.weekdayCN(group.date) + '</span><span class="date-total">' + dayParts.join(' · ') + '</span></div>' +
         '<div class="card tx-list">' + group.items.map(txRowHTML).join('') + '</div>' +
@@ -519,6 +598,7 @@
   function renderMine() {
     const habit = C.computeHabit(data.transactions);
     const budget = data.settings.monthlyFreeBudgetCents;
+    const vault = C.vaultSummary(data, C.localDateStr());
     const lastBackupText = data.settings.lastBackupAt
       ? '上次导出：' + formatStamp(data.settings.lastBackupAt) + '；建议每月一次'
       : '还没导出过，建议现在就备份一次';
@@ -544,6 +624,24 @@
           '<div><p class="card-kicker">自在额度</p><h2 style="margin:0 0 4px;font-size:20px">' + (budget ? C.formatMoney(budget) + ' / 月' : '还没设') + '</h2><p class="tiny" style="margin:0">只算日常 + 心愿；必要大额不占额度。</p></div>' +
           '<button type="button" class="btn soft" data-action="edit-budget">' + (budget ? '修改' : '设置') + '</button>' +
         '</div>' +
+      '</section>' +
+
+      '<section class="card vault-card">' +
+        '<div class="vault-head">' +
+          '<div>' +
+            '<p class="card-kicker">小鲸金库</p>' +
+            '<h2 class="vault-amount' + (vault.balanceCents < 0 ? ' negative' : '') + '">' + C.formatMoney(vault.balanceCents) + '</h2>' +
+            '<p class="tiny" style="margin:4px 0 0">' + (budget
+              ? '每月没花完的自在额度会自动攒进来；心愿 / 大额时手动取用。'
+              : '设好自在额度后，每月没花完的部分会自动攒进来。') + '</p>' +
+          '</div>' +
+          '<button type="button" class="btn soft vault-btn" data-action="vault-withdraw-open"' + (vault.balanceCents <= 0 ? ' disabled' : '') + '>取用</button>' +
+        '</div>' +
+        (vault.balanceCents < 0
+          ? '<p class="vault-warning">补记了之前月份的支出后，金库暂时不够覆盖已经取用的部分；把差额补回来就好。</p>'
+          : '') +
+        vaultHistoryHTML(vault) +
+        '<p class="tiny">金库里的钱不算支出、也不占当月额度；取用只是把钱拿出来，消费本身记得正常记一笔。</p>' +
       '</section>' +
 
       '<section class="card">' +
@@ -605,7 +703,9 @@
     const entry = state.entry;
     const html = C.BUCKET_ORDER.map(function (id) {
       const b = C.BUCKETS[id];
-      const sub = id === 'necessary' ? '单列' : '计入自在';
+      let sub = '计入自在';
+      if (id === 'necessary') sub = '固定/大额';
+      else if (id === 'transfer') sub = '不计支出';
       return '<button type="button" class="bucket-tab' + (entry.bucket === id ? ' active' : '') + '" data-action="pick-bucket" data-bucket="' + id + '" role="tab" aria-selected="' + (entry.bucket === id) + '">' +
         b.name + '<small>' + sub + '</small></button>';
     }).join('');
@@ -657,10 +757,15 @@
     const bucket = state.entry.bucket;
     const amountHint = $('#entryAmountHint');
     const bucketHint = $('#entryBucketHint');
-    if (bucket === 'necessary') {
+    if (bucket === 'transfer') {
+      if (amountHint) amountHint.textContent = '';
+      if (bucketHint) bucketHint.textContent = '充进饭卡 / 钱包的钱只是从左口袋挪到右口袋，不计支出；真正消费时再记日常或必要。';
+    } else if (bucket === 'necessary') {
       const large = valid && cents >= C.LARGE_THRESHOLD_CENTS;
       if (amountHint) amountHint.textContent = large ? '≥ ' + C.formatMoney(C.LARGE_THRESHOLD_CENTS) + ' · 大额必要（单列）' : '';
-      if (bucketHint) bucketHint.textContent = large ? '这笔是大额必要，会单独展示，不占你的自在额度。' : '必要开支会单列，不占你的自在额度。';
+      if (bucketHint) bucketHint.textContent = large
+        ? '这笔是大额必要，会单独展示，不占你的自在额度。'
+        : '只放固定、硬性、大额的开支；几块钱的按次小额花销放日常就好。';
     } else if (bucket === 'wish') {
       if (amountHint) amountHint.textContent = '';
       if (bucketHint) bucketHint.textContent = '心愿消费计入自在额度，也值得被看见。';
@@ -884,6 +989,8 @@
       return;
     }
     data.settings.monthlyFreeBudgetCents = cents;
+    setBudgetHistory(currentMonthKey(), cents);
+    if (!C.isValidMonthKey(data.settings.vaultStartMonth)) data.settings.vaultStartMonth = currentMonthKey();
     if (!persist()) return;
     closeDialog('#budgetDialog');
     render();
@@ -892,10 +999,156 @@
 
   function clearBudget() {
     data.settings.monthlyFreeBudgetCents = null;
+    setBudgetHistory(currentMonthKey(), 0);
     if (!persist()) return;
     closeDialog('#budgetDialog');
     render();
     showToast('好，先不设额度，只记录就好。');
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 金库
+   * ------------------------------------------------------------------ */
+
+  function vaultHistoryHTML(vault) {
+    const events = [];
+    for (const month of vault.months) {
+      events.push({
+        date: C.shiftMonth(month.month, 1) + '-01',
+        kind: 'in',
+        amountCents: month.leftoverCents,
+        title: C.monthLabel(month.month) + ' 结余',
+        createdAt: 0
+      });
+    }
+    for (const item of vault.withdrawals) {
+      events.push({
+        date: item.date,
+        kind: 'out',
+        amountCents: item.amountCents,
+        title: item.note || '取用',
+        createdAt: item.createdAt || 0
+      });
+    }
+    if (!events.length) return '';
+    events.sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
+    const shown = events.slice(0, 6);
+    const rows = shown.map(function (item) {
+      return '<div class="vault-event">' +
+        '<div class="vault-event-main"><span class="vault-event-title">' + esc(item.title) + '</span>' +
+        '<span class="vault-event-date">' + esc(C.formatDateCN(item.date)) + '</span></div>' +
+        '<span class="vault-event-amount ' + item.kind + '">' + (item.kind === 'in' ? '+' : '−') + C.formatMoney(item.amountCents) + '</span>' +
+        '</div>';
+    }).join('');
+    const more = events.length > shown.length
+      ? '<p class="tiny">还有 ' + (events.length - shown.length) + ' 条记录，已经计入上面的余额。</p>'
+      : '';
+    return '<div class="vault-history">' + rows + '</div>' + more;
+  }
+
+  function ensureVaultDialog() {
+    if ($('#vaultDialog')) return;
+    const dlg = document.createElement('dialog');
+    dlg.id = 'vaultDialog';
+    dlg.className = 'sheet small';
+    dlg.setAttribute('aria-labelledby', 'vaultTitle');
+    dlg.innerHTML = '' +
+      '<form id="vaultForm" novalidate>' +
+        '<div class="sheet-head">' +
+          '<span class="head-spacer"></span>' +
+          '<h2 id="vaultTitle">从金库取用</h2>' +
+          '<button type="button" class="icon-btn" data-close-dialog aria-label="关闭">×</button>' +
+        '</div>' +
+        '<div class="sheet-body">' +
+          '<p class="muted">金库里的钱是之前月份没花完的自在额度。取用后，记得按实际消费正常记一笔。</p>' +
+          '<p class="vault-dialog-balance">金库余额 <strong id="vaultBalanceText">¥0</strong></p>' +
+          '<div class="field">' +
+            '<label class="field-label" for="vaultAmount">取用金额</label>' +
+            '<div class="input-money"><span>¥</span><input id="vaultAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" maxlength="10"></div>' +
+          '</div>' +
+          '<div class="field">' +
+            '<label class="field-label" for="vaultNote">用途（可选）</label>' +
+            '<input id="vaultNote" class="text-input" type="text" maxlength="80" autocomplete="off" placeholder="比如：换耳机、旅行">' +
+          '</div>' +
+          '<p id="vaultError" class="form-error" hidden></p>' +
+        '</div>' +
+        '<div class="sheet-actions">' +
+          '<button type="button" class="btn ghost" data-close-dialog>先不取</button>' +
+          '<button type="submit" class="btn primary">确认取用</button>' +
+        '</div>' +
+      '</form>';
+    document.body.appendChild(dlg);
+    dlg.addEventListener('click', function (event) {
+      if (event.target === dlg) dlg.close();
+    });
+    const form = dlg.querySelector('#vaultForm');
+    if (form) form.addEventListener('submit', submitVaultWithdraw);
+  }
+
+  function showVaultError(message) {
+    const err = $('#vaultError');
+    if (!err) return;
+    err.textContent = message;
+    err.hidden = !message;
+  }
+
+  function openVaultDialog() {
+    ensureVaultDialog();
+    const vault = C.vaultSummary(data, C.localDateStr());
+    if (vault.balanceCents < 0) {
+      showToast('金库暂时不够覆盖已经取用的钱；先补回来再取用吧。', 'error');
+      return;
+    }
+    if (vault.balanceCents <= 0) {
+      showToast('金库里还没有可以取用的结余。');
+      return;
+    }
+    const balanceEl = $('#vaultBalanceText');
+    if (balanceEl) balanceEl.textContent = C.formatMoney(vault.balanceCents);
+    const amountEl = $('#vaultAmount');
+    const noteEl = $('#vaultNote');
+    if (amountEl) amountEl.value = '';
+    if (noteEl) noteEl.value = '';
+    showVaultError('');
+    openDialog('#vaultDialog');
+    setTimeout(function () {
+      if (amountEl) {
+        amountEl.focus();
+        if (amountEl.select) amountEl.select();
+      }
+    }, 140);
+  }
+
+  function submitVaultWithdraw(event) {
+    event.preventDefault();
+    const amountEl = $('#vaultAmount');
+    const cents = C.parseAmountToCents(amountEl ? amountEl.value : '');
+    if (cents == null || cents <= 0) {
+      showVaultError('先填一个大于 0 的金额。');
+      if (amountEl) amountEl.focus();
+      return;
+    }
+    const noteEl = $('#vaultNote');
+    const note = (noteEl ? noteEl.value : '').trim().slice(0, 80);
+    const result = C.withdrawFromVault(data, cents, { note: note, date: C.localDateStr() });
+    if (!result.ok) {
+      showVaultError(result.error || '这次取用没有成功。');
+      return;
+    }
+    const previous = data;
+    data = result.data;
+    if (!persist()) {
+      data = previous;
+      closeDialog('#vaultDialog');
+      render();
+      return;
+    }
+    closeDialog('#vaultDialog');
+    render();
+    showToast('已从金库取用 ' + C.formatMoney(cents) + '，记得按实际消费记一笔。');
   }
 
   function openWelcome() {
@@ -909,6 +1162,10 @@
 
   function finishWelcome(budgetCents) {
     data.settings.monthlyFreeBudgetCents = budgetCents;
+    if (budgetCents != null) {
+      setBudgetHistory(currentMonthKey(), budgetCents);
+      if (!C.isValidMonthKey(data.settings.vaultStartMonth)) data.settings.vaultStartMonth = currentMonthKey();
+    }
     data.settings.onboarded = true;
     if (!persist()) {
       const err = $('#welcomeError');
@@ -953,18 +1210,19 @@
       '<div class="import-intro">' +
         '<p>文件只在这台手机上解析，不会上传。</p>' +
         '<ol class="import-steps">' +
-          '<li>在支付宝「账单」或微信「钱包 → 账单」里找到导出 / 下载账单。</li>' +
-          '<li>支付宝一般选 CSV；微信选 xlsx（用于个人对账）。不同版本菜单可能不同，多在账单页右上角「…」里。</li>' +
+          '<li>支付宝「账单」导出 CSV；微信「钱包 → 账单」导出 xlsx / CSV；银行 App 导出流水（常见的日期、金额、收支列或收入/支出两列都支持）。</li>' +
           '<li>回到这里选文件。收入、退款和已关闭的交易会自动跳过。</li>' +
+          '<li><strong>同一笔钱只导一次：</strong>支付宝 / 微信账单通常已经包含绑卡消费，银行卡流水只补直接刷卡 / 转账的交易。若两边都导，同一天、同金额会标成「疑似重复」或「已记过」，默认不勾选。</li>' +
+          '<li>拼多多、京东、抖音等购物平台不用单独导订单，也不用截图；平台会从账单的商户名里自动识别。</li>' +
         '</ol>' +
       '</div>' +
       '<label class="file-drop">' +
         '<span class="file-icon">📄</span>' +
         '<strong>选择账单文件</strong>' +
-        '<small>支持支付宝 .csv 和微信 .xlsx；文件不超过 20MB</small>' +
+        '<small>支持支付宝 / 微信 / 银行的 .csv 和 .xlsx；文件不超过 20MB</small>' +
         '<input id="billFile" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>' +
       '</label>' +
-      '<p class="tiny">查重方式：优先用交易单号；没有单号时，同一天、同金额的记录会标成“疑似重复”，默认不勾选，由你确认。手动记过的记录也会参与比对。</p>';
+      '<p class="tiny">查重方式：优先用交易单号；没有单号时，同一天、同金额的记录会标成“疑似重复”，默认不勾选，由你确认。手动记过的记录、以及另一渠道（比如银行卡）的同日同额记录也会参与比对。</p>';
   }
 
   function renderImportLoading() {
@@ -975,7 +1233,8 @@
   function categoryOptionsHTML(selectedId) {
     return C.BUCKET_ORDER.map(function (b) {
       const cats = C.CATEGORIES.filter(function (c) { return c.bucket === b; });
-      return '<optgroup label="' + C.BUCKETS[b].name + '">' + cats.map(function (c) {
+      const label = b === 'transfer' ? '不计支出' : C.BUCKETS[b].name;
+      return '<optgroup label="' + label + '">' + cats.map(function (c) {
         return '<option value="' + c.id + '"' + (c.id === selectedId ? ' selected' : '') + '>' + c.emoji + ' ' + esc(c.name) + '</option>';
       }).join('') + '</optgroup>';
     }).join('');
@@ -989,6 +1248,39 @@
     if (btn) {
       btn.disabled = count === 0;
       btn.textContent = count > 0 ? '导入 ' + count + ' 笔' : '没有勾选记录';
+    }
+  }
+
+  function syncImportBulkInputs() {
+    const session = state.importSession;
+    if (!session) return;
+    const maxEl = $('#importBulkMax');
+    const catEl = $('#importBulkCategory');
+    if (maxEl) session.bulkMax = maxEl.value;
+    if (catEl) session.bulkCategoryId = catEl.value;
+  }
+
+  function setImportSelection(mode) {
+    const session = state.importSession;
+    if (!session) return;
+    syncImportBulkInputs();
+    let count = 0;
+    for (const row of session.rows) {
+      if (mode === 'transfer') row.selected = C.bucketOf({ categoryId: row.categoryId }) === 'transfer';
+      else if (mode === 'new') row.selected = row.status === 'new';
+      else if (mode === 'none') row.selected = false;
+      else row.selected = true;
+      if (row.selected) count += 1;
+    }
+    const bodyEl = $('#importBody');
+    const scrollTop = bodyEl ? bodyEl.scrollTop : 0;
+    renderImportPreview();
+    const bodyAfter = $('#importBody');
+    if (bodyAfter) bodyAfter.scrollTop = scrollTop;
+    if (mode === 'transfer') {
+      showToast(count > 0 ? '已只勾选 ' + count + ' 笔内部转账。' : '这份账单里没有内部转账记录。');
+    } else if (mode === 'new') {
+      showToast('已恢复勾选 ' + count + ' 笔新记录。');
     }
   }
 
@@ -1020,11 +1312,13 @@
     const flaggedCount = rows.length - newCount;
     const selectedCount = rows.filter(function (r) { return r.selected; }).length;
     const skippedLine = skipParts.length ? '已略过：' + skipParts.join('、') + '。' : '';
+    const transferCount = rows.filter(function (r) { return C.bucketOf({ categoryId: r.categoryId }) === 'transfer'; }).length;
 
     const rowHTML = rows.map(function (row) {
       const badge = row.status === 'new' ? '新记录' : row.status === 'duplicate' ? '已记过' : '疑似重复';
       const badgeClass = row.status === 'new' ? 'new' : row.status === 'duplicate' ? 'duplicate' : 'possible';
-      return '<div class="import-row ' + badgeClass + (row.selected ? ' selected' : '') + '" data-temp-id="' + esc(row.tempId) + '">' +
+      const isTransfer = C.bucketOf({ categoryId: row.categoryId }) === 'transfer';
+      return '<div class="import-row ' + badgeClass + (isTransfer ? ' transfer-row' : '') + (row.selected ? ' selected' : '') + '" data-temp-id="' + esc(row.tempId) + '">' +
         '<label class="check"><input type="checkbox" data-import-check="' + esc(row.tempId) + '"' + (row.selected ? ' checked' : '') + ' aria-label="选择这笔"><span class="checkbox-ui"></span></label>' +
         '<div class="import-main">' +
           '<div class="import-top"><span class="import-date">' + C.formatDateCN(row.date) + (row.time ? ' ' + row.time : '') + '</span><strong class="import-amount">' + C.formatMoney(row.amountCents) + '</strong></div>' +
@@ -1032,6 +1326,7 @@
           '<div class="import-controls">' +
             '<select data-import-category="' + esc(row.tempId) + '" aria-label="分类">' + categoryOptionsHTML(row.categoryId) + '</select>' +
             '<span class="status-badge ' + badgeClass + '">' + badge + '</span>' +
+            (isTransfer ? '<span class="status-badge transfer">内部转账 · 不计支出</span>' : '') +
           '</div>' +
           (row.reason ? '<div class="import-reason">' + esc(row.reason) + '</div>' : '') +
         '</div>' +
@@ -1040,11 +1335,27 @@
 
     body.innerHTML = '' +
       '<div class="import-summary">' +
-        '<div class="import-stat"><strong>' + rows.length + '</strong><span>识别到的支出</span></div>' +
+        '<div class="import-stat"><strong>' + rows.length + '</strong><span>识别到的记录</span></div>' +
         '<div class="import-stat new"><strong>' + newCount + '</strong><span>新记录</span></div>' +
         '<div class="import-stat dupe"><strong>' + flaggedCount + '</strong><span>已记过 / 疑似</span></div>' +
       '</div>' +
-      '<p class="tiny" style="margin-top:0">' + esc(skippedLine) + '分类是自动猜的，导入前可以逐笔改；拿不准就保持“日常”，之后在明细里改也行。</p>' +
+      '<p class="tiny" style="margin-top:0">' + esc(skippedLine) + '分类是自动猜的，导入前可以逐笔改或批量改；拿不准就保持“日常”，之后在明细里改也行。' +
+        (transferCount > 0 ? ' 其中 ' + transferCount + ' 笔是饭卡/校园卡充值，会自动记为内部转账、不计支出。' : '') + '</p>' +
+      '<div class="import-quick">' +
+        (transferCount > 0 ? '<button type="button" class="quick-select-btn" data-action="import-select-transfer">只勾选内部转账（饭卡充值）</button>' : '') +
+        '<button type="button" class="quick-select-btn" data-action="import-select-new">恢复勾选新记录</button>' +
+      '</div>' +
+      '<div class="import-bulk">' +
+        '<div class="import-bulk-title"><span>批量归类</span><span>只改分类，不改勾选</span></div>' +
+        '<div class="import-bulk-row">' +
+          '<span>金额 ≤ ¥</span>' +
+          '<input id="importBulkMax" type="text" inputmode="decimal" maxlength="8" value="' + esc(session.bulkMax || '1') + '" aria-label="金额上限">' +
+          '<span>→ 设为</span>' +
+          '<select id="importBulkCategory" aria-label="批量分类">' + categoryOptionsHTML(session.bulkCategoryId || 'water') + '</select>' +
+          '<button type="button" class="btn soft" data-action="import-bulk-apply">批量设为</button>' +
+        '</div>' +
+        '<p class="tiny">比如把 ≤ ¥1 的小额水费统一设成「饮水/水费」；想改别的金额或分类也可以自己改。</p>' +
+      '</div>' +
       '<div class="import-list">' + rowHTML + '</div>' +
       '<div class="import-actions">' +
         '<button type="button" class="btn ghost" data-action="import-reset">换文件</button>' +
@@ -1076,12 +1387,49 @@
         parsed = C.parseBillText(text, { filename: file.name });
       }
       const rows = C.buildImportCandidates(parsed.candidates, data.transactions);
-      state.importSession = { fileName: file.name, parsed: parsed, rows: rows };
+      state.importSession = { fileName: file.name, parsed: parsed, rows: rows, bulkMax: '1', bulkCategoryId: 'water' };
       renderImportPreview();
     } catch (err) {
       state.importSession = null;
       renderImportStep1(err && err.message ? err.message : '这个文件解析失败了，换一个再试试。');
     }
+  }
+
+  function applyImportBulkCategory() {
+    const session = state.importSession;
+    if (!session) return;
+    const maxEl = $('#importBulkMax');
+    const catEl = $('#importBulkCategory');
+    const maxRaw = (maxEl ? maxEl.value : '').trim();
+    const maxCents = C.parseAmountToCents(maxRaw);
+    if (maxCents == null || maxCents <= 0) {
+      showToast('先填一个大于 0 的金额上限。');
+      if (maxEl) maxEl.focus();
+      return;
+    }
+    const catId = catEl ? catEl.value : '';
+    if (!C.CATEGORY_MAP[catId]) {
+      showToast('先选一个要设成的分类。');
+      return;
+    }
+    const cat = C.getCategory(catId);
+    session.bulkMax = maxRaw;
+    session.bulkCategoryId = catId;
+    let changed = 0;
+    for (const row of session.rows) {
+      if (row.amountCents <= maxCents && row.categoryId !== catId) {
+        row.categoryId = catId;
+        changed += 1;
+      }
+    }
+    const bodyEl = $('#importBody');
+    const scrollTop = bodyEl ? bodyEl.scrollTop : 0;
+    renderImportPreview();
+    const bodyAfter = $('#importBody');
+    if (bodyAfter) bodyAfter.scrollTop = scrollTop;
+    showToast(changed > 0
+      ? '已把 ' + changed + ' 笔 ≤ ' + C.formatMoney(maxCents) + ' 的记录设为「' + cat.name + '」。'
+      : '没有需要修改的记录，它们已经是「' + cat.name + '」了。');
   }
 
   function confirmImport() {
@@ -1094,6 +1442,7 @@
     }
     const now = Date.now();
     let added = 0;
+    let addedTransfers = 0;
     for (const row of chosen) {
       const tx = C.sanitizeTransaction({
         amountCents: row.amountCents,
@@ -1110,6 +1459,7 @@
       if (!tx) continue;
       data.transactions.push(tx);
       added += 1;
+      if (tx.categoryId === 'transfer') addedTransfers += 1;
     }
     const notChosen = session.rows.length - chosen.length;
     data.importBatches.push({
@@ -1130,10 +1480,13 @@
       const latest = chosen.map(function (r) { return r.date; }).sort().pop();
       state.month = C.monthKeyOf(latest);
       state.tab = 'transactions';
-      state.txFilter = 'all';
+      state.txFilter = addedTransfers === added ? 'transfer' : 'all';
       render();
       window.scrollTo(0, 0);
-      showToast('已导入 ' + added + ' 笔' + (notChosen > 0 ? '，' + notChosen + ' 笔没有导入。' : '。'));
+      let message = '已导入 ' + added + ' 笔';
+      if (addedTransfers > 0) message += '（其中 ' + addedTransfers + ' 笔为内部转账，不计支出）';
+      message += notChosen > 0 ? '，' + notChosen + ' 笔没有导入。' : '。';
+      showToast(message);
     } else {
       render();
       showToast('没有导入新的记录。');
@@ -1221,6 +1574,7 @@
     if (!session) return;
     const merged = C.mergeBackupData(data, session.incoming);
     data = merged.data;
+    ensureVaultState();
     if (!persist()) {
       data = loadData();
       closeDialog('#backupDialog');
@@ -1238,6 +1592,7 @@
     const count = data.transactions.length;
     if (!window.confirm('覆盖会用备份完全替换当前账本' + (count ? '（现在的 ' + count + ' 笔记录会丢失）' : '') + '，不能撤销。确定吗？')) return;
     data = C.replaceWithBackup(session.incoming);
+    ensureVaultState();
     if (!persist()) {
       data = loadData();
       closeDialog('#backupDialog');
@@ -1393,8 +1748,20 @@
         state.importSession = null;
         renderImportStep1();
         break;
+      case 'import-bulk-apply':
+        applyImportBulkCategory();
+        break;
+      case 'import-select-transfer':
+        setImportSelection('transfer');
+        break;
+      case 'import-select-new':
+        setImportSelection('new');
+        break;
       case 'import-confirm':
         confirmImport();
+        break;
+      case 'vault-withdraw-open':
+        openVaultDialog();
         break;
       case 'restore-pick': {
         const input = $('#backupFile');
@@ -1463,6 +1830,12 @@
       if (!row) return;
       const cat = C.getCategory(el.value);
       row.categoryId = cat.id;
+      syncImportBulkInputs();
+      const bodyEl = $('#importBody');
+      const scrollTop = bodyEl ? bodyEl.scrollTop : 0;
+      renderImportPreview();
+      const bodyAfter = $('#importBody');
+      if (bodyAfter) bodyAfter.scrollTop = scrollTop;
     }
   }
 
@@ -1492,6 +1865,7 @@
     $('#entryDialog').addEventListener('close', function () { state.entry = null; });
     $('#importDialog').addEventListener('close', function () { state.importSession = null; });
     $('#backupDialog').addEventListener('close', function () { state.backupSession = null; });
+    ensureVaultDialog();
 
     window.addEventListener('beforeinstallprompt', function (e) {
       e.preventDefault();
@@ -1518,6 +1892,7 @@
     data = loadData();
     state.month = currentMonthKey();
     backupMirrorDay = '';
+    if (ensureVaultState()) persist();
     bindEvents();
     render();
     registerServiceWorker();

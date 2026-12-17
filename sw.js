@@ -1,5 +1,5 @@
 /* 小鲸账本 · 离线缓存（只缓存本应用自己的静态文件，不碰任何账目数据） */
-const CACHE_NAME = 'xiaojing-ledger-v1.0.1-1';
+const CACHE_NAME = 'xiaojing-ledger-v1.2.0-1';
 const APP_SHELL = [
   './',
   './index.html',
