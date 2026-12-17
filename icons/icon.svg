@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6aa8ff"/>
+      <stop offset="1" stop-color="#2f6ae6"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="92" cy="104" r="54" fill="#ffffff" opacity=".08"/>
+  <circle cx="430" cy="76" r="30" fill="#ffffff" opacity=".10"/>
+  <circle cx="452" cy="150" r="14" fill="#ffffff" opacity=".12"/>
+  <circle cx="70" cy="388" r="20" fill="#ffffff" opacity=".08"/>
+  <g transform="translate(256 256) scale(0.86) translate(-256 -256)">
+    <path d="M336 278 C368 248 398 232 430 226 C428 252 414 274 390 292 C414 298 430 316 438 342 C402 340 368 322 346 300 Z" fill="#ffffff"/>
+    <ellipse cx="220" cy="292" rx="128" ry="96" fill="#ffffff"/>
+    <path d="M130 334 C160 368 210 384 268 378 C316 374 344 354 352 332 C310 352 252 358 206 350 C170 344 146 338 130 334 Z" fill="#dbeafe" opacity=".9"/>
+    <path d="M244 328 C223 350 214 374 220 396 C244 388 264 368 274 342 Z" fill="#e2efff"/>
+    <path d="M208 184 C204 164 190 152 176 140" stroke="#ffffff" stroke-width="10" fill="none" stroke-linecap="round"/>
+    <path d="M220 178 C224 154 238 140 252 128" stroke="#ffffff" stroke-width="10" fill="none" stroke-linecap="round"/>
+    <circle cx="168" cy="124" r="8" fill="#ffffff"/>
+    <circle cx="260" cy="113" r="7" fill="#ffffff"/>
+    <circle cx="170" cy="264" r="10" fill="#143c8a"/>
+    <circle cx="173" cy="261" r="3" fill="#ffffff"/>
+    <path d="M128 288 Q140 304 160 302" stroke="#8fc0ff" stroke-width="6" fill="none" stroke-linecap="round"/>
+    <circle cx="374" cy="372" r="44" fill="#ffd166"/>
+    <circle cx="374" cy="372" r="35" fill="none" stroke="#f0a92a" stroke-width="4"/>
+    <path d="M360 352 L374 372 L388 352 M374 372 L374 394 M362 375 H386 M362 384 H386" stroke="#9a5b00" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </g>
+</svg>
