@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; manifest-src 'self'; worker-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#4f8df7">
+  <meta name="description" content="小鲸账本：只存在手机本地的私人记账本。花得明白，也花得自在。">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="小鲸账本">
+  <title>小鲸账本 · 花得明白，也花得自在</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="app" class="app">
+    <main id="view" class="view" aria-live="polite"></main>
+
+    <nav class="tabbar" aria-label="主导航">
+      <button type="button" class="tab-btn active" data-tab="today" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/></svg>
+        <span>今天</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="monthly">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11"/><path d="M10 20V4"/><path d="M16 20v-6"/><path d="M22 20H2"/></svg>
+        <span>月度</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="transactions">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><circle cx="3.5" cy="6" r="1.1" fill="currentColor" stroke="none"/><circle cx="3.5" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="3.5" cy="18" r="1.1" fill="currentColor" stroke="none"/></svg>
+        <span>明细</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="mine">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"/></svg>
+        <span>我的</span>
+      </button>
+    </nav>
+
+    <button id="fab" class="fab" type="button" data-action="add" aria-label="记一笔">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      <span>记一笔</span>
+    </button>
+  </div>
+
+  <!-- 记一笔 / 改一笔 -->
+  <dialog id="entryDialog" class="sheet" aria-labelledby="entryTitle">
+    <form id="entryForm" novalidate>
+      <div class="sheet-head">
+        <button type="button" class="text-btn" data-close-dialog>取消</button>
+        <h2 id="entryTitle">记一笔</h2>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="关闭">×</button>
+      </div>
+      <div class="sheet-body">
+        <div class="amount-field">
+          <span class="yen">¥</span>
+          <input id="entryAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" maxlength="10" aria-label="金额">
+        </div>
+        <p id="entryAmountHint" class="amount-hint"></p>
+
+        <div id="entryBuckets" class="bucket-tabs" role="tablist" aria-label="消费类型"></div>
+
+        <div class="field">
+          <span class="field-label">分类</span>
+          <div id="entryCategories" class="chips"></div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">支付方式</span>
+          <div id="entryChannels" class="chips"></div>
+          <p id="entryChannelHint" class="channel-hint"></p>
+        </div>
+
+        <div class="field">
+          <span class="field-label">日期</span>
+          <div class="date-row">
+            <button type="button" class="date-chip" data-action="pick-entry-date" data-date="today">今天</button>
+            <button type="button" class="date-chip" data-action="pick-entry-date" data-date="yesterday">昨天</button>
+            <input id="entryDate" type="date" aria-label="选择日期">
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="entryNote">备注（可选）</label>
+          <input id="entryNote" class="text-input" type="text" maxlength="80" autocomplete="off" placeholder="比如：食堂午饭、地铁">
+        </div>
+
+        <p id="entryBucketHint" class="hint"></p>
+      </div>
+      <div class="sheet-actions">
+        <button type="button" id="entryDelete" class="btn danger-ghost">删除这笔</button>
+        <button type="submit" id="entrySave" class="btn primary">记好了</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 自在额度 -->
+  <dialog id="budgetDialog" class="sheet small" aria-labelledby="budgetTitle">
+    <form id="budgetForm" novalidate>
+      <div class="sheet-head">
+        <span class="head-spacer"></span>
+        <h2 id="budgetTitle">自在额度</h2>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="关闭">×</button>
+      </div>
+      <div class="sheet-body">
+        <p class="muted">只算日常和心愿；必要大额不进这里。额度是你给自己留的空间，不是考试分数。</p>
+        <div class="field">
+          <label class="field-label" for="budgetAmount">每月自在额度</label>
+          <div class="input-money">
+            <span>¥</span>
+            <input id="budgetAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="比如 1500" maxlength="10">
+          </div>
+        </div>
+      </div>
+      <div class="sheet-actions">
+        <button type="button" id="budgetClear" class="btn ghost">先不设</button>
+        <button type="submit" class="btn primary">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 第一次打开 -->
+  <dialog id="welcomeDialog" class="sheet tall welcome-sheet" aria-labelledby="welcomeTitle">
+    <form id="welcomeForm" novalidate>
+      <div class="welcome">
+        <img class="welcome-logo" src="./icons/icon-192.png" alt="小鲸账本">
+        <p class="eyebrow">只属于你的账本</p>
+        <h1 id="welcomeTitle">小鲸账本</h1>
+        <p class="welcome-lead">花得明白，也花得自在。</p>
+
+        <ul class="promise-list">
+          <li>
+            <span class="promise-icon">🔒</span>
+            <span><strong>只存本机</strong><small>不联网、不申请短信或通讯录权限，账目不上传。</small></span>
+          </li>
+          <li>
+            <span class="promise-icon">🫧</span>
+            <span><strong>必要大额单列</strong><small>房租、学费、看病、给家里，不挤占你的自在额度。</small></span>
+          </li>
+          <li>
+            <span class="promise-icon">🐳</span>
+            <span><strong>不评判你</strong><small>只帮你看清钱去哪了，不给你贴“乱花钱”的标签。</small></span>
+          </li>
+        </ul>
+
+        <div class="welcome-budget">
+          <label class="field-label" for="welcomeBudget">每月自在额度 <span>可留空，之后随时改</span></label>
+          <div class="input-money">
+            <span>¥</span>
+            <input id="welcomeBudget" type="text" inputmode="decimal" autocomplete="off" placeholder="比如 1500" maxlength="10">
+          </div>
+          <p class="tiny">只算日常和心愿，必要大额不占额度。</p>
+          <p id="welcomeError" class="form-error" hidden></p>
+        </div>
+
+        <button type="submit" class="btn primary block" id="welcomeStart">开始记账</button>
+        <button type="button" class="link-btn center" id="welcomeSkip">先不设额度，直接开始</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 导入账单 -->
+  <dialog id="importDialog" class="sheet tall" aria-labelledby="importTitle">
+    <div class="sheet-head">
+      <span class="head-spacer"></span>
+      <h2 id="importTitle">导入账单</h2>
+      <button type="button" class="icon-btn" data-close-dialog aria-label="关闭">×</button>
+    </div>
+    <div id="importBody" class="sheet-body import-body"></div>
+  </dialog>
+
+  <!-- 备份恢复 -->
+  <dialog id="backupDialog" class="sheet" aria-labelledby="backupTitle">
+    <div class="sheet-head">
+      <span class="head-spacer"></span>
+      <h2 id="backupTitle">恢复备份</h2>
+      <button type="button" class="icon-btn" data-close-dialog aria-label="关闭">×</button>
+    </div>
+    <div id="backupBody" class="sheet-body"></div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <noscript><div class="noscript">小鲸账本需要启用 JavaScript 才能记账。</div></noscript>
+
+  <script src="./core.js" defer></script>
+  <script src="./app.js" defer></script>
+</body>
+</html>
